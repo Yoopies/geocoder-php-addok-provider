@@ -1,271 +1,112 @@
 <?php
 
+declare(strict_types=1);
+
+/*
+ * This file is part of the Geocoder package.
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ *
+ * @license    MIT License
+ */
 
 namespace Geocoder\Provider\Addok\Model;
 
 use Geocoder\Model\Address;
-use Geocoder\Model\AdminLevel;
-use Geocoder\Model\AdminLevelCollection;
-use Geocoder\Model\Bounds;
-use Geocoder\Model\Coordinates;
-use Geocoder\Model\Country;
 
+/**
+ * Address enriched with French specific data (INSEE city code, former city).
+ *
+ * The parent constructor is final since willdurand/geocoder v5, so the extra
+ * properties are set after construction instead of through the constructor.
+ */
 class FrenchAddress extends Address
 {
-    /**
-     * @var string|null
-     */
-    private $cityCode;
+    private ?string $cityCode = null;
+    private ?string $oldCityCode = null;
+    private ?string $oldCity = null;
 
-    /**
-     * @var string|null
-     */
-    private $oldCityCode;
-
-    /**
-     * @var string|null
-     */
-    private $oldCity;
-
-    /**
-     * @param string               $providedBy
-     * @param AdminLevelCollection $adminLevels
-     * @param Coordinates|null     $coordinates
-     * @param Bounds|null          $bounds
-     * @param string|null          $streetNumber
-     * @param string|null          $streetName
-     * @param string|null          $postalCode
-     * @param string|null          $cityCode
-     * @param string|null          $oldCityCode
-     * @param string|null          $oldCity
-     * @param string|null          $locality
-     * @param string|null          $subLocality
-     * @param Country|null         $country
-     * @param string|null          $timezone
-     */
-    public function __construct(
-        string $providedBy,
-        AdminLevelCollection $adminLevels,
-        Coordinates $coordinates = null,
-        Bounds $bounds = null,
-        string $streetNumber = null,
-        string $streetName = null,
-        string $postalCode = null,
-        string $cityCode = null,
-        string $oldCityCode = null,
-        string $oldCity = null,
-        string $locality = null,
-        string $subLocality = null,
-        Country $country = null,
-        string $timezone = null
-    ) {
-        parent::__construct($providedBy, $adminLevels, $coordinates, $bounds, $streetNumber, $streetName, $postalCode, $locality, $subLocality, $country, $timezone);
-        $this->cityCode = $cityCode;
-        $this->oldCityCode = $oldCityCode;
-        $this->oldCity = $oldCity;
-    }
-
-
-    /**
-     * @return string|null
-     */
-    public function getCityCode()
+    public function getCityCode(): ?string
     {
         return $this->cityCode;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getOldCityCode()
+    public function getOldCityCode(): ?string
     {
         return $this->oldCityCode;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getOldCity()
+    public function getOldCity(): ?string
     {
         return $this->oldCity;
     }
 
-    /**
-     * @param string|null $cityCode
-     *
-     * @return self
-     */
-    public function setCityCode($cityCode): self
+    public function setCityCode(?string $cityCode): self
     {
         $this->cityCode = $cityCode;
 
         return $this;
     }
 
-    /**
-     * @param string|null $oldCityCode
-     *
-     * @return self
-     */
-    public function setOldCityCode($oldCityCode): self
+    public function setOldCityCode(?string $oldCityCode): self
     {
         $this->oldCityCode = $oldCityCode;
 
         return $this;
     }
 
-    /**
-     * @param string|null $oldCity
-     *
-     * @return self
-     */
-    public function setOldCity($oldCity): self
+    public function setOldCity(?string $oldCity): self
     {
         $this->oldCity = $oldCity;
 
         return $this;
     }
 
-
     /**
-     * Create an Address with an array. Useful for testing.
+     * Create a FrenchAddress with an array.
      *
-     * @param array $data
+     * Accepts the same keys as Address::createFromArray(), plus "cityCode",
+     * "oldCityCode" and "oldCity". When no country is given, it is deduced
+     * from the postal code (overseas territories, France otherwise).
      *
-     * @return static
+     * @param array<string, mixed> $data
      */
-    public static function createFromArray(array $data)
+    public static function createFromArray(array $data): static
     {
-        $defaults = [
-            'providedBy' => 'n/a',
-            'latitude' => null,
-            'longitude' => null,
-            'bounds' => [
-                'south' => null,
-                'west' => null,
-                'north' => null,
-                'east' => null,
-            ],
-            'streetNumber' => null,
-            'streetName' => null,
-            'locality' => null,
-            'postalCode' => null,
-            'subLocality' => null,
-            'adminLevels' => [],
-            'country' => null,
-            'countryCode' => null,
-            'timezone' => null,
-        ];
-
-        $data = array_merge($defaults, $data);
-
-        $adminLevels = [];
-        foreach ($data['adminLevels'] as $adminLevel) {
-            if (empty($adminLevel['level'])) {
-                continue;
-            }
-
-            $name = $adminLevel['name'] ?? $adminLevel['code'] ?? null;
-            if (empty($name)) {
-                continue;
-            }
-
-            $adminLevels[] = new AdminLevel($adminLevel['level'], $name, $adminLevel['code'] ?? null);
+        if (empty($data['country']) && empty($data['countryCode'])) {
+            [$data['country'], $data['countryCode']] = self::guessCountry($data['postalCode'] ?? null);
         }
 
-        return new static(
-            $data['providedBy'],
-            new AdminLevelCollection($adminLevels),
-            self::createCoordinates(
-                $data['latitude'],
-                $data['longitude']
-            ),
-            self::createBounds(
-                $data['bounds']['south'],
-                $data['bounds']['west'],
-                $data['bounds']['north'],
-                $data['bounds']['east']
-            ),
-            $data['streetNumber'],
-            $data['streetName'],
-            $data['postalCode'],
-            $data['cityCode'],
-            $data['oldCityCode'],
-            $data['oldCity'],
-            $data['locality'],
-            $data['subLocality'],
-            self::createCountry($data['postalCode']),
-            $data['timezone']
-        );
+        $address = parent::createFromArray($data);
+        $address->cityCode = $data['cityCode'] ?? null;
+        $address->oldCityCode = $data['oldCityCode'] ?? null;
+        $address->oldCity = $data['oldCity'] ?? null;
+
+        return $address;
     }
 
     /**
-     * @param float $latitude
-     * @param float $longitude
-     *
-     * @return Coordinates|null
+     * @return array{0: string|null, 1: string|null} country name and ISO code
      */
-    private static function createCoordinates($latitude, $longitude)
-    {
-        if (null === $latitude || null === $longitude) {
-            return null;
-        }
-
-        return new Coordinates($latitude, $longitude);
-    }
-
-    /**
-     * @param string|null $postalCode
-     *
-     * @return Country|null
-     */
-    private static function createCountry($postalCode)
+    private static function guessCountry(?string $postalCode): array
     {
         if (null === $postalCode) {
-            return null;
+            return [null, null];
         }
 
-        switch (substr($postalCode, 0, 3)) {
-            case '971':
-                return new Country('Guadeloupe', 'GP');
-            case '972':
-                return new Country('Martinique', 'MQ');
-            case '973':
-                return new Country('Guyane', 'GF');
-            case '974':
-                return new Country('La Réunion', 'RE');
-            case '975':
-                return new Country('Saint-Pierre-et-Miquelon', 'PM');
-            case '976':
-                return new Country('Mayotte', 'YT');
-            case '977':
-                return new Country('Saint-Barthélemy', 'BL');
-            case '978':
-                return new Country('Saint-Martin', 'MF');
-            case '986':
-                return new Country('Wallis-et-Futuna', 'WF');
-            case '987':
-                return new Country('Polynésie française', 'PF');
-            case '988':
-                return new Country('Nouvelle-Calédonie', 'NC');
-        }
-
-        return new Country('France', 'FR');
-    }
-
-    /**
-     * @param float $south
-     * @param float $west
-     * @param float $north
-     *
-     * @return Bounds|null
-     */
-    private static function createBounds($south, $west, $north, $east)
-    {
-        if (null === $south || null === $west || null === $north || null === $east) {
-            return null;
-        }
-
-        return new Bounds($south, $west, $north, $east);
+        return match (substr($postalCode, 0, 3)) {
+            '971' => ['Guadeloupe', 'GP'],
+            '972' => ['Martinique', 'MQ'],
+            '973' => ['Guyane', 'GF'],
+            '974' => ['La Réunion', 'RE'],
+            '975' => ['Saint-Pierre-et-Miquelon', 'PM'],
+            '976' => ['Mayotte', 'YT'],
+            '977' => ['Saint-Barthélemy', 'BL'],
+            '978' => ['Saint-Martin', 'MF'],
+            '986' => ['Wallis-et-Futuna', 'WF'],
+            '987' => ['Polynésie française', 'PF'],
+            '988' => ['Nouvelle-Calédonie', 'NC'],
+            default => ['France', 'FR'],
+        };
     }
 }
